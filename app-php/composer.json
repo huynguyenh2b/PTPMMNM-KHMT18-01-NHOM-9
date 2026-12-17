@@ -1,0 +1,17 @@
+{
+    "name": "nhom9/fit4111-so-chi-tieu-ocr",
+    "description": "FIT4111 Topic 03 - Receipt OCR Expense Tracker (PHP Web App)",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-curl": "*",
+        "ext-fileinfo": "*",
+        "ext-mbstring": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    }
+}
