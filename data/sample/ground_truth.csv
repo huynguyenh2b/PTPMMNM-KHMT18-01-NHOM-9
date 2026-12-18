@@ -1,0 +1,7 @@
+image_file,split,store_template,store_name,purchase_date,total_amount
+images/hd_01_winmart.png,dev,winmart,SIEU THI WINMART HA NOI,2026-11-15,58000
+images/hd_02_highlands.png,dev,highlands,HIGHLANDS COFFEE,2026-11-16,65000
+images/hd_03_circlek.png,dev,circlek,CIRCLE K VIETNAM,2026-11-18,42000
+images/hd_demo_ocr_88k.png,dev,demo,CUA HANG TIEN LOI ABC,2026-11-20,88000
+held_out_images/held_01_fahasa.png,held_out,fahasa,NHA SACH FAHASA,2026-11-21,125000
+held_out_images/held_02_gs25.png,held_out,gs25,CUA HANG GS25,2026-11-22,39000

@@ -1,0 +1,11 @@
+.env
+app-php/vendor/
+app-php/storage/uploads/*
+!app-php/storage/uploads/.gitkeep
+service-python/.venv/
+service-python/__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.phpunit.result.cache
+.DS_Store
