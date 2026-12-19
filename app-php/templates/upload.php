@@ -1,119 +1,106 @@
+<?php
+$selectedCat = (int)($formData['category_id'] ?? 1);
+$isoDate     = $formData['purchase_date'] ?? '';
+$hasReceipt  = !empty($receipt);
+$imgSrc      = $hasReceipt ? '/image.php?file=' . urlencode($receipt['file_path']) : '';
+$isFailed    = $hasReceipt && ($receipt['ocr_status'] ?? '') === 'failed';
+?>
 <div class="card">
-    <h2>Tải ảnh hóa đơn để nhận dạng (OCR)</h2>
-    <form id="ocr-upload-form" method="post" action="/?action=upload_ocr" enctype="multipart/form-data" class="btn-row">
-        <label for="receipt_image">Chọn ảnh hóa đơn (JPG, PNG, WEBP, tối đa 5 MB):</label>
-        <input id="receipt_image" type="file" name="receipt_image" accept="image/jpeg,image/png,image/webp" required style="width:auto;">
-        <button id="ocr-submit-btn" type="submit" class="btn btn-primary">Tải lên & Đọc hóa đơn</button>
-    </form>
-    <div id="ocr-loading-status" class="alert alert-info hidden" style="margin-top:12px;" role="status">
-        Đang gửi ảnh sang dịch vụ Python OCR, vui lòng chờ...
-    </div>
-</div>
+  <div class="card-title">
+    <span>📷 Quét hóa đơn & AI tự phân loại từng món <span id="ocrModelBadge" class="model-badge" style="display:none;"></span></span>
+    <a href="/?page=manual" class="btn btn-outline btn-sm">✏️ Nhập thủ công</a>
+  </div>
 
-<?php if (!empty($receipt)): ?>
-<div class="card">
-    <h2>Đối chiếu & Xác nhận khoản chi (Hóa đơn #<?= (int)$receipt['id'] ?>)</h2>
-    <p class="muted">
-        Khoản chi <strong>chưa được cộng vào sổ tháng</strong> cho đến khi bạn kiểm tra, sửa sai (nếu có) và nhấn <strong>Xác nhận & Lưu vào sổ</strong>.
-    </p>
-
-    <?php if ($receipt['ocr_status'] === 'failed'): ?>
-        <div class="alert alert-warn" role="alert">
-            <strong>Dịch vụ OCR gặp lỗi hoặc quá thời gian chờ:</strong> <?= e($receipt['error_message']) ?><br>
-            Ảnh hóa đơn của bạn vẫn được giữ nguyên bên dưới. Bạn có thể bấm <strong>Thử nhận dạng lại</strong> hoặc tự điền 3 trường rồi lưu ngay.
-        </div>
-        <form method="post" action="/?action=retry_ocr" style="margin-bottom:14px;">
-            <input type="hidden" name="receipt_id" value="<?= (int)$receipt['id'] ?>">
-            <button type="submit" class="btn btn-warn">Thử nhận dạng lại (Retry OCR)</button>
-        </form>
-    <?php elseif (!empty($missingFields)): ?>
-        <div class="alert alert-warn" role="status">
-            Hệ thống chưa đọc được một số trường (<?= e(implode(', ', $missingFields)) ?>). Vui lòng kiểm tra ảnh bên cạnh và điền bổ sung.
-        </div>
+  <div id="ocrStatusBox" class="alert <?= $isFailed ? 'alert-err' : 'alert-info' ?>" style="<?= $hasReceipt ? '' : 'display:none;' ?>">
+    <?php if ($isFailed): ?>
+      ⚠️ OCR gặp lỗi: <?= htmlspecialchars($receipt['error_message'] ?? 'Không thể đọc ảnh') ?>. Bạn có thể bấm Thử quét lại hoặc nhập tay bên cạnh.
+    <?php elseif ($hasReceipt): ?>
+      ✅ Đã đọc xong hóa đơn. Kiểm tra danh sách món AI phân loại rồi bấm <strong>Xác nhận & Lưu</strong>.
     <?php endif; ?>
+  </div>
 
-    <div class="review-grid">
-        <div class="receipt-preview">
-            <h3>Ảnh hóa đơn gốc</h3>
-            <img src="/image.php?file=<?= e($receipt['file_path']) ?>" alt="Ảnh hóa đơn tải lên">
-            <p class="muted">Tệp: <?= e($receipt['original_filename']) ?> | Model: <?= e($receipt['model_version'] ?? 'chưa có') ?></p>
+  <div class="upload-grid">
+    <div>
+      <div id="ocrDropzone" class="dropzone" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả ảnh hóa đơn để tự quét">
+        <div id="scanOverlay" class="scan-overlay"></div>
+        <img id="receiptPreview" class="preview-img" src="<?= htmlspecialchars($imgSrc) ?>" alt="Ảnh hóa đơn" style="<?= $hasReceipt ? '' : 'display:none;' ?>">
+        <div id="dropPlaceholder" style="<?= $hasReceipt ? 'display:none;' : '' ?>">
+          <div style="font-size:2.6rem;margin-bottom:8px;">📤</div>
+          <div style="font-weight:700;font-size:1.05rem;">Chọn hoặc kéo thả ảnh hóa đơn vào đây</div>
+          <div style="color:#64748b;font-size:0.86rem;margin-top:6px;">Tự động quét OCR & phân loại từng món (JPEG, PNG, WEBP · tối đa 5MB)</div>
         </div>
+        <input id="receiptImageInput" type="file" name="receipt_image" accept="image/jpeg,image/png,image/webp" hidden>
+      </div>
 
-        <div>
-            <h3>Thông tin trích xuất (chỉnh sửa trước khi lưu)</h3>
-            <form method="post" action="/?action=confirm_receipt" novalidate>
-                <input type="hidden" name="receipt_id" value="<?= (int)$receipt['id'] ?>">
-
-                <?php
-                $storeMissing = in_array('store_name', $missingFields ?? [], true);
-                $dateMissing  = in_array('purchase_date', $missingFields ?? [], true);
-                $amtMissing   = in_array('total_amount', $missingFields ?? [], true);
-                ?>
-
-                <div class="form-group">
-                    <label for="store_name">Tên cửa hàng</label>
-                    <input id="store_name" type="text" name="store_name"
-                           value="<?= e($formData['store_name'] ?? '') ?>"
-                           class="<?= !empty($errors['store_name']) ? 'input-error' : ($storeMissing ? 'input-warn' : '') ?>"
-                           placeholder="Ví dụ: Cửa hàng Tiện lợi ABC">
-                    <?php if (!empty($errors['store_name'])): ?>
-                        <div class="field-error"><?= e($errors['store_name']) ?></div>
-                    <?php elseif ($storeMissing): ?>
-                        <div class="field-warn">OCR chưa đọc được tên cửa hàng, bạn có thể nhập bổ sung.</div>
-                    <?php endif; ?>
-                </div>
-
-                <div class="form-group">
-                    <label for="purchase_date">Ngày mua (YYYY-MM-DD) *</label>
-                    <input id="purchase_date" type="date" name="purchase_date"
-                           value="<?= e($formData['purchase_date'] ?? '') ?>"
-                           class="<?= !empty($errors['purchase_date']) ? 'input-error' : ($dateMissing ? 'input-warn' : '') ?>" required>
-                    <?php if (!empty($errors['purchase_date'])): ?>
-                        <div class="field-error"><?= e($errors['purchase_date']) ?></div>
-                    <?php elseif ($dateMissing): ?>
-                        <div class="field-warn">OCR chưa đọc được ngày mua, vui lòng chọn ngày từ hóa đơn.</div>
-                    <?php endif; ?>
-                </div>
-
-                <div class="form-group">
-                    <label for="total_amount">Tổng tiền (VNĐ) *</label>
-                    <input id="total_amount" type="text" inputmode="numeric" name="total_amount"
-                           value="<?= e((string)($formData['total_amount'] ?? '')) ?>"
-                           class="<?= !empty($errors['total_amount']) ? 'input-error' : ($amtMissing ? 'input-warn' : '') ?>"
-                           placeholder="Ví dụ: 58000" required>
-                    <?php if (!empty($errors['total_amount'])): ?>
-                        <div class="field-error"><?= e($errors['total_amount']) ?></div>
-                    <?php elseif ($amtMissing): ?>
-                        <div class="field-warn">OCR chưa đọc được tổng tiền, vui lòng nhập số tiền chính xác.</div>
-                    <?php endif; ?>
-                </div>
-
-                <div class="form-group">
-                    <label for="category_id">Nhóm chi tiêu *</label>
-                    <select id="category_id" name="category_id" class="<?= !empty($errors['category_id']) ? 'input-error' : '' ?>" required>
-                        <option value="">-- Chọn nhóm chi --</option>
-                        <?php foreach ($categories as $cat): ?>
-                            <option value="<?= (int)$cat['id'] ?>" <?= ((int)($formData['category_id'] ?? 1) === (int)$cat['id']) ? 'selected' : '' ?>>
-                                <?= e($cat['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <?php if (!empty($errors['category_id'])): ?>
-                        <div class="field-error"><?= e($errors['category_id']) ?></div>
-                    <?php endif; ?>
-                </div>
-
-                <div class="form-group">
-                    <label for="note">Ghi chú</label>
-                    <input id="note" type="text" name="note" value="<?= e($formData['note'] ?? '') ?>" placeholder="Tùy chọn">
-                </div>
-
-                <div class="btn-row">
-                    <button type="submit" class="btn btn-primary">Xác nhận & Lưu vào sổ</button>
-                    <a href="/?page=upload" class="btn btn-secondary">Tải ảnh khác</a>
-                </div>
-            </form>
-        </div>
+      <div style="display:flex;gap:10px;margin-top:12px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('receiptImageInput').click()">🖼️ Chọn ảnh khác</button>
+        <button type="button" id="btnRetryOcrAjax" class="btn btn-outline btn-sm" style="<?= $isFailed ? '' : 'display:none;' ?>">🔄 Thử quét lại OCR</button>
+      </div>
     </div>
+
+    <form id="confirmReceiptForm" method="post" action="/?action=confirm_receipt">
+      <?= csrfField() ?>
+      <input type="hidden" id="receipt_id" name="receipt_id" value="<?= (int)($receipt['id'] ?? ($formData['receipt_id'] ?? 0)) ?>">
+      <input type="hidden" id="split_items_json" name="split_items_json" value="[]">
+
+      <div class="form-group">
+        <label for="purchase_date_vn">Ngày mua (ngày/tháng/năm)</label>
+        <div id="uploadDateStepper" class="date-stepper">
+          <button type="button" class="icon-btn js-date-prev" aria-label="Ngày trước">‹</button>
+          <input type="text" id="purchase_date_vn" class="input js-date-vn <?= (in_array('purchase_date', $missingFields, true) || isset($errors['purchase_date'])) ? 'field-warning' : '' ?>" placeholder="dd/mm/yyyy" maxlength="10" value="<?= htmlspecialchars(formatDateVN($isoDate)) ?>" required>
+          <input type="hidden" name="purchase_date" class="js-date-iso" value="<?= htmlspecialchars($isoDate) ?>">
+          <button type="button" class="icon-btn js-date-next" aria-label="Ngày sau">›</button>
+        </div>
+        <?php if (isset($errors['purchase_date'])): ?><div class="field-error"><?= htmlspecialchars($errors['purchase_date']) ?></div><?php endif; ?>
+      </div>
+
+      <div class="form-group">
+        <label for="store_name">Tên cửa hàng</label>
+        <input type="text" id="store_name" name="store_name" class="input <?= in_array('store_name', $missingFields, true) ? 'field-warning' : '' ?>" placeholder="Ví dụ: Circle K, Bách Hóa Xanh..." value="<?= htmlspecialchars((string)($formData['store_name'] ?? '')) ?>">
+      </div>
+
+      <div class="form-group">
+        <label for="total_amount">Tổng hóa đơn (VNĐ)</label>
+        <input type="text" inputmode="numeric" id="total_amount" name="total_amount" class="input <?= (in_array('total_amount', $missingFields, true) || isset($errors['total_amount'])) ? 'field-warning' : '' ?>" placeholder="0" value="<?= htmlspecialchars((string)($formData['total_amount'] ?? '')) ?>" required>
+        <?php if (isset($errors['total_amount'])): ?><div class="field-error"><?= htmlspecialchars($errors['total_amount']) ?></div><?php endif; ?>
+      </div>
+
+      <!-- Khung AI tách món & phân loại tự động -->
+      <div id="aiItemsSection" class="card" style="background:#fffaf5;border:1.5px solid #fed7aa;padding:14px;margin-bottom:14px;display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <strong style="color:#c2410c;">🤖 AI đã nhận diện & phân loại các món</strong>
+          <button type="button" id="btnAddAiItem" class="btn btn-outline btn-sm">+ Thêm món</button>
+        </div>
+        <div id="aiItemsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div id="aiSummaryBadges" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed #fdba74;"></div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600;font-size:0.88rem;color:#1e293b;cursor:pointer;">
+          <input type="checkbox" id="saveSplitCategories" name="save_split_categories" value="1" checked>
+          Tự động tách & lưu các món vào đúng từng mục chi tiêu tương ứng
+        </label>
+      </div>
+
+      <div class="form-group">
+        <label>Danh mục mặc định (dùng khi không tách món)</label>
+        <input type="hidden" id="upload_category_id" name="category_id" value="<?= $selectedCat ?>">
+        <div class="category-grid js-category-grid" data-target="upload_category_id">
+          <?php foreach ($categories as $cat): $meta = categoryMeta($cat['name']); ?>
+            <button type="button" class="category-tile <?= (int)$cat['id'] === $selectedCat ? 'active' : '' ?>" data-id="<?= (int)$cat['id'] ?>">
+              <span class="cat-icon" style="background:<?= $meta['bg'] ?>;color:<?= $meta['color'] ?>;"><?= $meta['icon'] ?></span>
+              <span class="cat-name"><?= htmlspecialchars($cat['name']) ?></span>
+            </button>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="note">Ghi chú thêm</label>
+        <input type="text" id="note" name="note" class="input" placeholder="Thêm ghi chú (tùy chọn)" value="<?= htmlspecialchars((string)($formData['note'] ?? '')) ?>">
+      </div>
+
+      <button type="submit" id="btnSubmitReceipt" class="btn btn-primary btn-block">💾 Xác nhận & Lưu vào sổ chi tiêu</button>
+    </form>
+  </div>
 </div>
-<?php endif; ?>
+
+<script type="application/json" id="categoriesCatalog"><?= json_encode(array_map(fn($c) => ['id' => (int)$c['id'], 'name' => $c['name']], $categories), JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="initialDetectedItems"><?= json_encode($detectedItems, JSON_UNESCAPED_UNICODE) ?></script>

@@ -1,39 +1,48 @@
-<?php
-declare(strict_types=1);
-function e(?string $v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
-function vnd(int|float|string $n): string { return number_format((float)$n, 0, ',', '.') . ' đ'; }
-?>
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e($pageTitle ?? 'Sổ chi tiêu đọc hóa đơn từ ảnh') ?> - Nhóm 9</title>
-    <link rel="stylesheet" href="/css/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= htmlspecialchars($pageTitle) ?> · Sổ chi tiêu OCR</title>
+  <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-<header>
-    <div class="container nav-wrap">
-        <h1>Sổ chi tiêu OCR (FIT4111 - Đề tài 03)</h1>
-        <nav aria-label="Điều hướng chính">
-            <a href="/?page=dashboard" class="<?= ($page === 'dashboard') ? 'active' : '' ?>">Tổng hợp tháng</a>
-            <a href="/?page=upload" class="<?= ($page === 'upload') ? 'active' : '' ?>">Đọc hóa đơn</a>
-            <a href="/?page=manual" class="<?= ($page === 'manual') ? 'active' : '' ?>">Nhập thủ công</a>
-            <a href="/?page=expenses" class="<?= ($page === 'expenses' || $page === 'edit_expense') ? 'active' : '' ?>">Giao dịch & CSV</a>
-            <a href="/?page=categories" class="<?= ($page === 'categories') ? 'active' : '' ?>">Nhóm chi</a>
-        </nav>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/?page=dashboard">
+        <span class="brand-badge">🧾</span>
+        <span>Sổ Chi Tiêu OCR</span>
+      </a>
+      <nav class="nav-desktop">
+        <a class="nav-link <?= $page === 'upload' ? 'active' : '' ?>" href="/?page=upload">📷 Quét hóa đơn</a>
+        <a class="nav-link <?= $page === 'manual' ? 'active' : '' ?>" href="/?page=manual">✏️ Nhập tay</a>
+        <a class="nav-link <?= $page === 'calendar' ? 'active' : '' ?>" href="/?page=calendar">📅 Lịch</a>
+        <a class="nav-link <?= $page === 'dashboard' ? 'active' : '' ?>" href="/?page=dashboard">📊 Báo cáo</a>
+        <a class="nav-link <?= $page === 'expenses' ? 'active' : '' ?>" href="/?page=expenses">📋 Giao dịch</a>
+        <a class="nav-link <?= $page === 'categories' ? 'active' : '' ?>" href="/?page=categories">🏷️ Nhóm chi</a>
+      </nav>
     </div>
-</header>
-<main class="container">
-    <?php if (!empty($flashSuccess)): ?>
-        <div class="alert alert-success" role="status"><?= e($flashSuccess) ?></div>
+  </header>
+
+  <main class="container">
+    <?php if ($flashSuccess !== ''): ?>
+      <div class="alert alert-ok">✅ <?= htmlspecialchars($flashSuccess) ?></div>
     <?php endif; ?>
-    <?php if (!empty($flashError)): ?>
-        <div class="alert alert-error" role="alert"><?= e($flashError) ?></div>
+    <?php if ($flashError !== ''): ?>
+      <div class="alert alert-err">⚠️ <?= htmlspecialchars($flashError) ?></div>
     <?php endif; ?>
 
     <?php require $templateFile; ?>
-</main>
-<script src="/js/app.js"></script>
+  </main>
+
+  <nav class="nav-mobile">
+    <a class="<?= $page === 'upload' ? 'active' : '' ?>" href="/?page=upload"><span class="m-icon">📷</span>Quét ảnh</a>
+    <a class="<?= $page === 'manual' ? 'active' : '' ?>" href="/?page=manual"><span class="m-icon">✏️</span>Nhập vào</a>
+    <a class="<?= $page === 'calendar' ? 'active' : '' ?>" href="/?page=calendar"><span class="m-icon">📅</span>Lịch</a>
+    <a class="<?= $page === 'dashboard' ? 'active' : '' ?>" href="/?page=dashboard"><span class="m-icon">📊</span>Báo cáo</a>
+    <a class="<?= $page === 'expenses' ? 'active' : '' ?>" href="/?page=expenses"><span class="m-icon">📋</span>Sổ chi</a>
+  </nav>
+
+  <script src="/js/app.js"></script>
 </body>
 </html>
