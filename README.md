@@ -1,101 +1,70 @@
-# Sổ chi tiêu đọc hóa đơn từ ảnh
+# FIT4111 Chủ đề 03: Sổ Chi Tiêu Đọc Hóa Đơn Từ Ảnh (Receipt OCR Expense Tracker)
 
-Ứng dụng web giúp một người dùng ghi sổ chi tiêu cá nhân: chụp hoặc tải ảnh hóa đơn, hệ thống tự đọc
-**cửa hàng, ngày mua, tổng tiền**, người dùng **kiểm tra và sửa**, sau đó mới ghi vào sổ.
-Kết quả OCR chỉ là bản nháp, nên đọc sai (ví dụ 58.000 thành 88.000) không làm lệch tổng tháng.
+## 1. Tổng quan & Môi trường kiểm thử
+Ứng dụng web quản lý chi tiêu cá nhân kết hợp **OCR + AI Vision** theo quy trình **Human-in-the-loop** (người dùng đối chiếu song song ảnh hóa đơn và sửa lỗi nhận dạng trước khi xác nhận lưu vào sổ).
 
-## Người dùng và chức năng
+**5 nhóm chức năng chính:**
+1. Quản lý sổ chi tiêu, nhóm chi và nhập giao dịch thủ công.
+2. Tải ảnh hóa đơn, tự động nhận dạng OCR (ưu tiên **Gemini Vision**, dự phòng **Tesseract Offline**) kèm tách món & phân loại theo nhóm.
+3. Đối chiếu song song, kiểm tra khớp tổng tiền và chỉ cộng vào sổ chi tiêu **sau khi người dùng xác nhận lưu**.
+4. Tra cứu nâng cao (theo từ khóa, nhóm, ngày, tháng, năm), xem ảnh hóa đơn dạng Popup Modal, sửa/xóa giao dịch.
+5. Báo cáo Dashboard trực quan (biểu đồ Chart.js, click-through vào từng nhóm) và xuất tệp CSV (UTF-8 BOM, chống CSV Injection).
 
-Người dùng: một người tự quản lý chi tiêu cá nhân (không cần đăng nhập).
+**Môi trường đã kiểm thử:**
+- Hệ điều hành: Ubuntu (WSL2 / Linux)
+- PHP: `8.5.4` (PDO MySQL, cURL)
+- Python: `3.14.4` (FastAPI, Uvicorn, Pillow, PyTesseract)
+- CSDL: MySQL 8.x
 
-| # | Chức năng | Trang |
-|---|-----------|-------|
-| 1 | Quản lý sổ: nhóm chi, thêm khoản chi bằng tay | `categories.php`, `expense_form.php` |
-| 2 | Nhận dạng hóa đơn: ảnh cạnh 3 trường, trường thiếu được tô vàng, đọc lại từng ảnh | `upload.php`, `review.php` |
-| 3 | Xác nhận và lưu: chỉ khi bấm "Ghi chi tiêu" mới cộng vào sổ, gắn với ảnh | `review.php` |
-| 4 | Tra cứu, sửa, xóa giao dịch theo tháng và nhóm | `expenses.php`, `expense_form.php` |
-| 5 | Tổng hợp tháng và theo nhóm, xuất CSV | `index.php`, `export.php` |
+---
 
-## Kiến trúc
+## 2. Cài đặt & Thiết lập từ thư mục rỗng
+```bash
+git clone <URL_REPO_CUA_NHOM>
+cd PTPMMNM-KHMT18-01-NHOM-9
+git checkout v1.0.0
 
+cp .env.example .env
+# Điền thông tin MySQL và (tùy chọn) GEMINI_API_KEY vào file .env
+
+./scripts/setup.sh
+./scripts/seed.sh
 ```
-Trình duyệt <-- HTML --> PHP (web/) <-- JSON/HTTP --> Python (ocr-service/): Tesseract + tách trường
-                           |
-                       PostgreSQL (ảnh, kết quả OCR nháp, khoản chi) + storage/uploads (tệp ảnh)
-```
 
-- `web/`: giao diện, kiểm tra dữ liệu, nghiệp vụ, ghi CSDL (PHP 8.1 trở lên).
-- `ocr-service/`: dịch vụ OCR (FastAPI). `extractor.py` chứa quy tắc tách trường, không phụ thuộc thư viện ngoài.
-- `db/schema.sql`: lược đồ. `data/`: ảnh mẫu và file đáp án. `tests/`, `scripts/`: kiểm thử và script.
+---
 
-## Cài đặt và chạy
-
-Môi trường đã thử: *(nhóm điền: hệ điều hành, phiên bản PHP, Python, PostgreSQL, Tesseract)*.
-Yêu cầu: Ubuntu 22.04 hoặc WSL2 trên Windows, quyền `sudo`.
+## 3. Khởi động & Kiểm chứng (Demo bảo vệ `258.000 VNĐ`)
+**Thứ tự khởi động:** MySQL → Dịch vụ Python OCR (`127.0.0.1:8000`) → Web PHP (`127.0.0.1:8080`).
 
 ```bash
-git clone <địa-chỉ-repo> so-chi-tieu && cd so-chi-tieu
-bash scripts/setup.sh        # cài gói, tạo .env từ .env.example, tạo CSDL từ rỗng, cài thư viện Python
-bash scripts/run.sh          # chạy OCR (cổng 8001) và web (cổng 8000)
-# mở http://localhost:8000
-bash scripts/run_tests.sh    # chạy toàn bộ kiểm thử
+./scripts/run.sh
+```
+- Kiểm tra trạng thái Python OCR: `http://127.0.0.1:8000/health` → `{"status":"ok",...}`
+- Truy cập giao diện Web: `http://127.0.0.1:8080`
+
+**Chạy bộ kiểm thử tự động (API Python + Đánh giá `held-out` + Luồng tích hợp `200k + (88k -> 58k) = 258k`):**
+```bash
+./scripts/test.sh
 ```
 
-Cấu hình nằm trong `.env` (mẫu: `.env.example`). Hãy đổi `DB_PASS` trước khi dùng thật.
+---
 
-## Dữ liệu mẫu và mô hình
+## 4. Dữ liệu, Mô hình & Đánh giá (Chuẩn CORD)
+- **Thư viện & Mô hình:**
+  - `Tesseract OCR (vie+eng)` — Apache License 2.0 (dự phòng 100% offline).
+  - `Gemini 3.5 Flash Lite Vision API` — Google AI (tùy chọn khi cấu hình `GEMINI_API_KEY` trong `.env`).
+  - `Chart.js 4.4.7` — MIT License.
+- **Tổ chức dữ liệu:** Theo chuẩn trường của bộ dữ liệu **CORD** (`store_name`, `purchase_date`, `total_amount`). Ảnh mẫu đã ẩn thông tin cá nhân (PII) và tách riêng mẫu cửa hàng chưa gặp (`held-out`) để đánh giá.
+- **Chạy đánh giá so sánh:**
+  ```bash
+  service-python/.venv/bin/python3 service-python/tests/evaluate_compare.py
+  ```
+- **Phân tích ca nhận dạng lỗi điển hình:**
+  - Trên ảnh chụp tay bị nghiêng hoặc in mờ (ví dụ hóa đơn nhà hàng nhiều cột), `Tesseract Offline` dễ đọc nhầm chữ số `0` thành chữ `O` hoặc nhận nhầm số điện thoại/địa chỉ ở đầu hóa đơn thành giá món, dẫn đến tổng các món lệch với tổng hóa đơn.
+  - **Cách khắc phục:** Kết hợp tiền xử lý ảnh + Gemini Vision đọc trực tiếp bố cục bảng, đồng thời bắt buộc đối chiếu `Tổng các món == Tổng hóa đơn` ở cả trình duyệt lẫn server PHP (bọc MySQL Transaction) trước khi ghi sổ.
 
-- **Mô hình:** Tesseract OCR (Apache-2.0) với dữ liệu ngôn ngữ `vie` và `eng`; tách trường bằng quy tắc
-  trong `ocr-service/extractor.py`. Không huấn luyện mô hình riêng.
-- **Tham khảo cách đặt tên trường:** bộ dữ liệu CORD (3 trường: cửa hàng, ngày, tổng tiền tương ứng
-  `store`, `date`, `total`). Dữ liệu CORD không được sao chép vào repo.
-- **Ảnh mẫu:** `scripts/make_sample_receipts.py` tạo hóa đơn tiếng Việt giả, không có thông tin cá nhân.
-  Cửa hàng chia hai nhóm: `dev` (chỉnh quy tắc) và `test` (cửa hàng khác, chỉ để đo).
-  Đáp án nằm ở `data/ground_truth.csv` (`image,split,store,date,total`).
-- **Đo kết quả:** `cd ocr-service && .venv/bin/python evaluate.py --split test`.
-  *(Nhóm điền kết quả đo được và một trường hợp đọc sai kèm nguyên nhân, ví dụ:
-  "test_2_05.png đọc sai tổng vì ảnh bị nhòe làm 8 thành 3".)*
+---
 
-## Giao tiếp PHP và Python
-
-`POST {OCR_URL}/extract`, tệp ảnh gửi ở trường form `file`. Phản hồi:
-
-```json
-{"store": "SIÊU THỊ MINH ANH", "date": "2026-11-20", "total": 58000, "missing": [], "status": "ok"}
-```
-
-Trường không đọc được trả `null` và được liệt kê trong `missing`; `status` là `ok`, `partial` hoặc `failed`:
-
-```json
-{"store": "Quán Cơm Bà Sáu", "date": null, "total": null, "missing": ["date", "total"], "status": "partial"}
-```
-
-Nếu dịch vụ OCR lỗi hoặc quá hạn, PHP báo trên màn hình và cho thử lại hoặc nhập tay.
-Bấm xác nhận nhiều lần không tạo bản ghi trùng (mã `request_id` duy nhất và kiểm tra một ảnh một khoản chi).
-
-## Kiểm thử
-
-`bash scripts/run_tests.sh` chạy test Python và ca demo của đề: sổ tháng 11 có 200.000, OCR đọc nhầm
-hóa đơn 58.000 thành 88.000, người dùng sửa lại và xác nhận, tổng tháng phải là **258.000**.
-
-## Ví dụ dùng lại sổ chi tiêu
-
-Trang tổng quan, nút **Xuất CSV** tạo `so-chi-tieu-YYYY-MM.csv` (UTF-8, mở được bằng Excel và LibreOffice).
-Đối chiếu một dòng bất kỳ với ảnh ở trang Giao dịch (cột Ảnh, bấm "Xem") và tổng tháng trên trang tổng quan.
-Hoặc đọc bằng Python:
-
-```python
-import csv
-with open("so-chi-tieu-2026-11.csv", encoding="utf-8-sig") as f:
-    print(sum(int(r["Số tiền (đ)"]) for r in csv.DictReader(f)))
-```
-
-## An toàn
-
-Mọi truy vấn dùng prepared statement; dữ liệu in ra HTML đều được escape; form POST có CSRF token;
-tệp tải lên được kiểm tra nội dung thật (chỉ JPG/PNG, tối đa 5 MB), lưu ngoài thư mục web với tên do máy chủ đặt.
-Ảnh công bố trong repo không chứa tên, số điện thoại, địa chỉ thật.
-
-## Đóng góp và giấy phép
-
-Xem `CONTRIBUTING.md`. Mã nguồn theo giấy phép MIT (`LICENSE`); giấy phép của thư viện và dữ liệu: `LICENSES.md`.
+## 5. Ví dụ đầu ra tái sử dụng (CSV)
+- Tại trang **Báo cáo** hoặc **Giao dịch**, nhấn **Xuất CSV** để tải tệp `so_chi_tieu_YYYY-MM.csv` (mã hóa UTF-8 BOM).
+- Mở bằng **Excel** hoặc **LibreOffice Calc**: kiểm tra hiển thị tiếng Việt có dấu chuẩn và tính `SUM()` cột `total_amount` khớp hoàn toàn với tổng chi hiển thị trên giao diện web.

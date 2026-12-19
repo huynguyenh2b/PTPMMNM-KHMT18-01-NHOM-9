@@ -1,30 +1,18 @@
-<div class="card">
-    <h2>Thêm nhóm chi tiêu mới</h2>
-    <form method="post" action="/?action=create_category" class="btn-row">
-        <label for="cat_name">Tên nhóm chi:</label>
-        <input id="cat_name" type="text" name="name" placeholder="Ví dụ: Mua sắm, Y tế..." required style="max-width:300px;">
-        <button type="submit" class="btn btn-primary">Thêm nhóm</button>
-    </form>
-</div>
+<div class="card" style="max-width:760px;margin:0 auto;">
+  <div class="card-title">🏷️ Quản lý danh mục chi tiêu</div>
 
-<div class="card">
-    <h2>Danh sách nhóm chi tiêu</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>Tên nhóm</th>
-                <th>Ngày tạo</th>
-            </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($categories as $cat): ?>
-            <tr>
-                <td><?= (int)$cat['id'] ?></td>
-                <td><strong><?= e($cat['name']) ?></strong></td>
-                <td><?= e($cat['created_at']) ?></td>
-            </tr>
-        <?php endforeach; ?>
-        </tbody>
-    </table>
+  <form method="post" action="/?action=create_category" style="display:flex;gap:10px;margin-bottom:20px;">
+      <?= csrfField() ?>
+    <input type="text" name="name" class="input" placeholder="Nhập tên danh mục mới (ví dụ: Quần áo, Mỹ phẩm...)" required>
+    <button type="submit" class="btn btn-primary" style="white-space:nowrap;">➕ Thêm nhóm</button>
+  </form>
+
+  <div class="category-grid">
+    <?php foreach ($categories as $cat): $meta = categoryMeta($cat['name']); ?>
+      <div class="category-tile" style="cursor:default;">
+        <span class="cat-icon" style="background:<?= $meta['bg'] ?>;color:<?= $meta['color'] ?>;"><?= $meta['icon'] ?></span>
+        <span class="cat-name"><?= htmlspecialchars($cat['name']) ?></span>
+      </div>
+    <?php endforeach; ?>
+  </div>
 </div>

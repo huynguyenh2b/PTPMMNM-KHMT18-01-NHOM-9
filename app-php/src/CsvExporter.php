@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 class CsvExporter
 {
+    private static function sanitizeCell(mixed $val): string
+    {
+        $str = (string)($val ?? '');
+        if ($str !== '' && preg_match('/^[=+\-@\t\r]/',$str)) {
+            return "'" . $str;
+        }
+        return $str;
+    }
+
     public static function streamExpenses(array $expenses, string $filename): void
     {
         header('Content-Type: text/csv; charset=UTF-8');
