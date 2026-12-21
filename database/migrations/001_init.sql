@@ -1,10 +1,10 @@
-CREATE TABLE IF NOT EXISTS categories (
+CREATE TABLE IF NOT EXISTS categories (   #Bang nhom chi tieeu
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS receipt_uploads (
+CREATE TABLE IF NOT EXISTS receipt_uploads (   #Hóa đơn tải lên & kết quả OCR 
     id INT AUTO_INCREMENT PRIMARY KEY,
     request_uuid VARCHAR(64) NOT NULL UNIQUE,
     file_path VARCHAR(255) NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS receipt_uploads (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS expenses (
+CREATE TABLE IF NOT EXISTS expenses (   #Giao dịch chi tiêu đã xác nhận     
     id INT AUTO_INCREMENT PRIMARY KEY,
     receipt_id INT NULL UNIQUE,
     category_id INT NOT NULL,
