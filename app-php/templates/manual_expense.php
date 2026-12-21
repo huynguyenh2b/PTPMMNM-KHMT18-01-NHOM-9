@@ -16,8 +16,8 @@ $isoDate     = $formData['purchase_date'] ?? date('Y-m-d');
     </div>
   <?php endif; ?>
 
-  <form method="post" action="<?= $actionUrl ?>
-      <?= csrfField() ?>">
+  <form method="post" action="<?= $actionUrl ?>">
+    <?= csrfField() ?>
     <?php if ($isEdit): ?>
       <input type="hidden" name="id" value="<?= (int)$editing['id'] ?>">
     <?php endif; ?>
