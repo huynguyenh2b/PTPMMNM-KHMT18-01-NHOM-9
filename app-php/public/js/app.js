@@ -5,6 +5,15 @@ document.addEventListener('DOMContentLoaded', () => {
   initCalendarView();
 });
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function isoToVN(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
   const [y, m, d] = iso.split('-');
@@ -78,15 +87,6 @@ function initAutoOcrUpload() {
   const statusBox = document.getElementById('ocrStatusBox');
   const modelBadge = document.getElementById('ocrModelBadge');
   const submitBtn = document.getElementById('btnSubmitReceipt');
-
-  const setModelBadge = (ver) => {
-    if (!modelBadge) return;
-    if (!ver) { modelBadge.style.display = 'none'; return; }
-    const isAi = String(ver).toLowerCase().includes('gemini');
-    modelBadge.className = `model-badge ${isAi ? 'ai' : 'offline'}`;
-    modelBadge.textContent = isAi ? '⚡ Gemini Vision' : '🖥️ Tesseract Offline';
-    modelBadge.style.display = 'inline-flex';
-  };
   const retryBtn = document.getElementById('btnRetryOcrAjax');
 
   const formEl = document.getElementById('confirmReceiptForm');
@@ -107,6 +107,32 @@ function initAutoOcrUpload() {
 
   const categories = catalogEl ? JSON.parse(catalogEl.textContent || '[]') : [];
   let aiItems = [];
+  let isScanning = false;
+
+  const setModelBadge = (ver) => {
+    if (!modelBadge) return;
+    if (!ver) {
+      modelBadge.style.display = 'none';
+      return;
+    }
+    const lower = String(ver).toLowerCase();
+    const isAi = lower.includes('gemini') || lower.includes('vision') || lower === 'ai';
+    modelBadge.className = `model-badge ${isAi ? 'ai' : 'offline'}`;
+    modelBadge.textContent = isAi ? '⚡ Gemini Vision' : '🖥️ Tesseract Offline';
+    modelBadge.style.display = 'inline-flex';
+  };
+
+  const setScanningState = (scanning, engineLabel = '') => {
+    isScanning = scanning;
+    scanOverlay?.classList.toggle('scanning', scanning);
+    dropzone.classList.toggle('is-scanning', scanning);
+    fileInput.disabled = scanning;
+    if (submitBtn) submitBtn.disabled = scanning;
+    if (retryBtn) retryBtn.disabled = scanning;
+    if (scanning && engineLabel) {
+      setModelBadge(engineLabel);
+    }
+  };
 
   const parseAmountInt = (val) => parseInt(String(val || '').replace(/[^\d]/g, ''), 10) || 0;
 
@@ -228,7 +254,7 @@ function initAutoOcrUpload() {
     aiItems = (rawItems || []).map((it) => ({
       name: it.name || '',
       amount: parseInt(it.amount, 10) || 0,
-      category_id: findCategoryIdByName(it.category_name),
+      category_id: it.category_id ? Number(it.category_id) : findCategoryIdByName(it.category_name),
     }));
     renderAiItems();
   };
@@ -239,11 +265,14 @@ function initAutoOcrUpload() {
   });
 
   if (initialItemsEl) {
-    const initArr = JSON.parse(initialItemsEl.textContent || '[]');
-    if (initArr.length) loadDetectedItems(initArr);
+    try {
+      const initArr = JSON.parse(initialItemsEl.textContent || '[]');
+      if (initArr.length) loadDetectedItems(initArr);
+    } catch (_) {}
   }
 
   const setStatus = (msg, type = 'info') => {
+    if (!statusBox) return;
     statusBox.style.display = 'flex';
     statusBox.className = `alert alert-${type}`;
     statusBox.textContent = msg;
@@ -258,150 +287,125 @@ function initAutoOcrUpload() {
     });
   };
 
-  const applyOcrResult = (data) => {
-    if (receiptIdEl && data.receipt_id) {
-      receiptIdEl.value = data.receipt_id;
-      window.history.replaceState({}, '', `/?page=upload&receipt_id=${data.receipt_id}`);
+  const applyOcrResult = (data = {}) => {
+    if (receiptIdEl && data.receipt_id) receiptIdEl.value = data.receipt_id;
+    if (storeEl && data.store_name !== undefined) storeEl.value = data.store_name || '';
+    if (amountEl && data.total_amount !== undefined) amountEl.value = data.total_amount ?? '';
+    if (data.purchase_date && dateWrap?._setIsoDate) {
+      dateWrap._setIsoDate(data.purchase_date);
     }
-    if (data.image_url && previewImg) {
-      previewImg.src = data.image_url;
-      previewImg.style.display = 'block';
-      if (placeholder) placeholder.style.display = 'none';
+    setModelBadge(data.model || data.engine || data.ocr_engine || '');
+    highlightMissing(data.missing_fields || []);
+
+    if (Array.isArray(data.items)) {
+      loadDetectedItems(data.items);
     }
-
-    if (data.ocr_status === 'completed') {
-      if (storeEl) storeEl.value = data.fields.store_name || '';
-      if (amountEl) amountEl.value = data.fields.total_amount ?? '';
-      if (data.fields.purchase_date && dateWrap?._setIsoDate) {
-        dateWrap._setIsoDate(data.fields.purchase_date);
-      }
-      highlightMissing(data.missing_fields || []);
-      loadDetectedItems(data.items || []);
-      setModelBadge(data.model_version);
-      if (retryBtn) retryBtn.style.display = 'none';
-
-      const itemCount = (data.items || []).length;
-      setStatus(
-        itemCount > 0
-          ? `Đã quét xong! AI nhận diện được ${itemCount} món. Hãy đối chiếu Tổng các món với Tổng hóa đơn rồi bấm Lưu.`
-          : 'Đã quét xong! Kiểm tra lại thông tin cạnh ảnh rồi bấm Lưu khoản chi.',
-        'ok'
-      );
+    if (data.error) {
+      setStatus(`OCR gặp lỗi: ${data.error}`, 'err');
+      if (retryBtn) retryBtn.style.display = '';
     } else {
-      highlightMissing(['store_name', 'purchase_date', 'total_amount']);
-      loadDetectedItems([]);
-      if (retryBtn) retryBtn.style.display = 'inline-flex';
-      setStatus(`Không quét được tự động (${data.error_message || 'lỗi OCR'}). Bạn có thể bấm Thử quét lại hoặc nhập tay.`, 'err');
+      setStatus('Đã đọc xong hóa đơn. Kiểm tra danh sách món AI phân loại rồi bấm Xác nhận & Lưu.', 'ok');
     }
   };
 
-  const uploadAndScan = async (file) => {
-    if (!file) return;
+  const runOcrUpload = async (file) => {
+    if (!file || isScanning) return;
+
+    const previewUrl = URL.createObjectURL(file);
     if (previewImg) {
-      previewImg.src = URL.createObjectURL(file);
-      previewImg.style.display = 'block';
+      previewImg.src = previewUrl;
+      previewImg.style.display = '';
     }
     if (placeholder) placeholder.style.display = 'none';
-    scanOverlay?.classList.add('scanning');
-    if (submitBtn) submitBtn.disabled = true;
-    setStatus('Đang tự động quét hóa đơn & phân loại các món bằng AI...', 'info');
 
-    const fd = new FormData();
-    fd.append('receipt_image', file);
+    const formData = new FormData();
+    formData.append('receipt_image', file);
+    const csrfInput = formEl?.querySelector('input[name="csrf_token"]');
+    if (csrfInput) formData.append('csrf_token', csrfInput.value);
+
+    setScanningState(true, 'gemini');
+    setStatus('Đang quét hóa đơn, vui lòng khóa thao tác tạm thời...', 'info');
+
     try {
-      const res = await fetch('/?action=upload_ocr_ajax', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || 'Lỗi tải ảnh lên');
+      const res = await fetch('/?action=ocr_scan', { method: 'POST', body: formData });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       applyOcrResult(data);
     } catch (err) {
-      setStatus(`Lỗi: ${err.message}`, 'err');
+      setStatus(`Không thể quét hóa đơn: ${err.message}`, 'err');
+      if (retryBtn) retryBtn.style.display = '';
     } finally {
-      scanOverlay?.classList.remove('scanning');
-      if (submitBtn) submitBtn.disabled = false;
+      setScanningState(false);
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
-  dropzone.addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (file) uploadAndScan(file);
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (file) runOcrUpload(file);
   });
 
-  ['dragenter', 'dragover'].forEach((evt) => {
-    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('click', () => {
+    if (!isScanning) fileInput.click();
   });
-  ['dragleave', 'drop'].forEach((evt) => {
-    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); });
+
+  dropzone.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && !isScanning) {
+      e.preventDefault();
+      fileInput.click();
+    }
   });
+
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (!isScanning) dropzone.classList.add('dragover');
+  });
+
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+
   dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (isScanning) return;
     const file = e.dataTransfer?.files?.[0];
-    if (file) uploadAndScan(file);
+    if (file) {
+      fileInput.files = e.dataTransfer.files;
+      runOcrUpload(file);
+    }
   });
 
   retryBtn?.addEventListener('click', async () => {
-    const rid = receiptIdEl?.value;
-    if (!rid) return;
-    scanOverlay?.classList.add('scanning');
-    if (submitBtn) submitBtn.disabled = true;
-    setStatus('Đang thử quét lại hóa đơn...', 'info');
-    const fd = new FormData();
-    fd.append('receipt_id', rid);
+    if (isScanning) return;
+    const file = fileInput.files?.[0];
+    if (file) {
+      runOcrUpload(file);
+      return;
+    }
+    if (!receiptIdEl?.value) return;
+
+    setScanningState(true, 'gemini');
+    setStatus('Đang thử quét lại OCR...', 'info');
     try {
-      const res = await fetch('/?action=retry_ocr_ajax', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || 'Lỗi quét lại');
+      const body = new URLSearchParams({ receipt_id: receiptIdEl.value });
+      const csrfInput = formEl?.querySelector('input[name="csrf_token"]');
+      if (csrfInput) body.append('csrf_token', csrfInput.value);
+      const res = await fetch('/?action=retry_ocr', { method: 'POST', body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       applyOcrResult(data);
     } catch (err) {
-      setStatus(`Lỗi thử lại: ${err.message}`, 'err');
+      setStatus(`Thử quét lại thất bại: ${err.message}`, 'err');
     } finally {
-      scanOverlay?.classList.remove('scanning');
-      if (submitBtn) submitBtn.disabled = false;
+      setScanningState(false);
     }
   });
 }
 
 function initCalendarView() {
-  const dataEl = document.getElementById('calendarData');
-  const detailTitle = document.getElementById('calDetailTitle');
-  const detailList = document.getElementById('calDetailList');
-  if (!dataEl || !detailTitle || !detailList) return;
-
-  const dailyItems = JSON.parse(dataEl.textContent || '{}');
-  const renderDay = (dateIso) => {
-    const items = dailyItems[dateIso] || [];
-    detailTitle.textContent = `Chi tiêu ngày ${isoToVN(dateIso)}`;
-    if (!items.length) {
-      detailList.innerHTML = '<p style="color:#64748b;margin:8px 0;">Chưa có khoản chi nào trong ngày này.</p>';
-      return;
-    }
-    detailList.innerHTML = items.map((it) => `
-      <div class="cat-row" style="justify-content:space-between;border-bottom:1px solid #f1f5f9;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span style="font-size:1.3rem;">${it.icon}</span>
-          <div>
-            <div style="font-weight:700;">${escapeHtml(it.store_name)}</div>
-            <div style="font-size:0.82rem;color:#64748b;">${escapeHtml(it.category_name)}${it.note ? ' · ' + escapeHtml(it.note) : ''}</div>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <strong style="color:#ef4444;">-${Number(it.total_amount).toLocaleString('vi-VN')}₫</strong>
-          <a href="/?page=edit_expense&id=${it.id}" class="btn btn-outline btn-sm">Sửa</a>
-        </div>
-      </div>
-    `).join('');
-  };
-
-  document.querySelectorAll('.cal-cell[data-date]').forEach((cell) => {
+  document.querySelectorAll('.cal-cell[data-href]').forEach((cell) => {
     cell.addEventListener('click', () => {
-      document.querySelectorAll('.cal-cell').forEach((c) => c.classList.remove('selected'));
-      cell.classList.add('selected');
-      renderDay(cell.dataset.date);
+      const href = cell.dataset.href;
+      if (href) window.location.href = href;
     });
   });
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (m) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-  }[m]));
 }
