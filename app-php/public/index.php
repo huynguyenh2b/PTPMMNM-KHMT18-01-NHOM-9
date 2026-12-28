@@ -132,6 +132,25 @@ if ($action === 'export_csv') {
     CsvExporter::streamExpenses($rows, $fname);
 }
 
+
+
+
+if ($action === 'export_report') {
+    $month = (string)($_GET['month'] ?? date('Y-m'));
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+        $month = date('Y-m');
+    }
+
+    $incomeByDate = [];
+    echo $receiptRepo->exportCashflowReportHtml($month, $incomeByDate, true);
+    exit;
+}
+
+
+
+
+
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrfProtected = ['confirm_receipt', 'create_manual', 'update_expense', 'delete_expense', 'create_category'];
     if (in_array($action, $csrfProtected, true)) {
